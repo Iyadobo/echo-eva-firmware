@@ -31,10 +31,10 @@ class Player:
         raw = np.frombuffer(self.fw.raw(self.res[name]), ">u2").reshape(part.height, part.width)
         im.paste(part, (x, y), Image.fromarray(((raw != 0xF800) * 255).astype(np.uint8)))
 
-    def text(self, im, x, y, s, size=16, fill=WHITE):
+    def text(self, im, x, y, s, size=15, fill=WHITE):
         d = ImageDraw.Draw(im)
         d.fontmode = "1"
-        d.text((x, y), s, fill, ImageFont.truetype(str(FONTS / "BarlowCondensed-600.ttf"), size), "lt")
+        d.text((x, y), s, fill, ImageFont.truetype(str(FONTS / "texgyreheroscn-bold.otf"), size), "lt")
 
     def digits(self, im, x, y, s):
         for c in s:

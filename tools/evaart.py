@@ -2,7 +2,7 @@
 import math
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
 W, H, X = 480, 222, 4
@@ -12,12 +12,12 @@ CREAM = (244, 232, 220)
 DIM, FAINT = (128, 64, 14), (48, 24, 12)
 SEL = (168, 52, 8)       # about as bright as the stock grey bar, so FiiO's text stays readable
 DIALOG = (176, 88, 16)   # same idea for pop-up boxes
+SQUEEZE = .5
 _cache = {}
 
 
-def font(size, kind="700"):
-    name = "NotoSerifJP-Black-subset.otf" if kind == "jp" else f"BarlowCondensed-{kind}.ttf"
-    return _cache.setdefault((size, kind), ImageFont.truetype(str(FONTS / name), round(size * X)))
+def font(size, name="texgyreheroscn-bold.otf"):
+    return _cache.setdefault((size, name), ImageFont.truetype(str(FONTS / name), round(size * X)))
 
 
 class Art:
@@ -47,13 +47,41 @@ class Art:
     def arc(self, x, y, r, a, b, fill, width):
         self.d.arc([(x - r) * X, (y - r) * X, (x + r) * X, (y + r) * X], a, b, fill, round(width * X))
 
-    def text(self, x, y, s, size, fill, kind="700", anchor="ls"):
-        f = font(size, kind)
-        self.d.text((x * X, y * X), s, fill, f, anchor)
+    def text(self, x, y, s, cap, fill, align="l"):
+        """Helvetica Compressed Bold, made from the free condensed cut.
+
+        Each letter is squeezed, then its uprights are thickened again so they stay
+        heavier than the crossbars. cap is the height of a capital, y the baseline.
+        """
+        f = font(cap / .72)
+        gap = cap * X * .03
+        parts, pen = [], 0.0
+        for k, c in enumerate(s):
+            box = f.getbbox(c, anchor="ls")
+            kern = f.getlength(s[k:k + 2]) - f.getlength(s[k + 1:k + 2]) if k + 1 < len(s) else f.getlength(c)
+            # M and W have the least room inside, so they get more width and less weight
+            tight = c in "MW"
+            bold, squeeze = round(cap * X * (.02 if tight else .065)), SQUEEZE * (1.12 if tight else 1)
+            if c != " ":
+                mask = Image.new("L", (box[2] - box[0], box[3] - box[1]))
+                ImageDraw.Draw(mask).text((-box[0], -box[1]), c, 255, f, "ls")
+                mask = mask.resize((max(1, round(mask.width * squeeze)), mask.height), Image.LANCZOS)
+                wide = Image.new("L", (mask.width + bold, mask.height))
+                for dx in range(bold + 1):
+                    layer = Image.new("L", wide.size)
+                    layer.paste(mask, (dx, 0))
+                    wide = ImageChops.lighter(wide, layer)
+                parts.append((pen + box[0] * squeeze, box[1], wide))
+            pen += kern * squeeze + bold + gap
+        left = parts[0][0]
+        width = parts[-1][0] + parts[-1][2].width - left
+        start = x * X - left - {"l": 0, "m": width / 2, "r": width}[align]
+        for px, top, mask in parts:
+            self.im.paste(fill, (round(start + px), round(y * X) + top), mask)
 
     def kanji(self, x, y, w, h, s, fill):
         """Heavy Mincho squeezed into tall boxes, one w x h box per character."""
-        f = font(100, "jp")
+        f = font(100, "NotoSerifJP-Black-subset.otf")
         for c in s:
             box = f.getbbox(c, anchor="lt")
             mask = Image.new("L", (box[2] - box[0], box[3] - box[1]))
@@ -80,7 +108,7 @@ def shell(footer=True):
     return a
 
 
-def segments(a, x0, x1, y0, y1, names, chosen, size):
+def segments(a, x0, x1, y0, y1, names, chosen, cap):
     """A row of flat cells; the chosen one is a solid block."""
     step = (x1 - x0) / len(names)
     for k, name in enumerate(names):
@@ -88,7 +116,7 @@ def segments(a, x0, x1, y0, y1, names, chosen, size):
         a.rect(x, y0, x + step, y1, ORANGE if on else BG)
         if k and k not in (chosen, chosen + 1):
             a.rect(x, y0, x + 1, y1, DIM)
-        a.text(x + step / 2, (y0 + y1) / 2, name, size, BG if on else ORANGE, anchor="mm")
+        a.text(x + step / 2, (y0 + y1 + cap) / 2, name, cap, BG if on else ORANGE, "m")
 
 
 def home(page):
@@ -97,10 +125,10 @@ def home(page):
     wide = 104 if len(jp) == 2 else 78
     a.kanji(16, 36, wide, 128, jp, CREAM)
     x = 16 + wide * len(jp) + 14
-    a.text(x, 118, first, 50, ORANGE)
-    a.text(x, 163, second, 50, ORANGE)
+    a.text(x, 97, first, 60, ORANGE)
+    a.text(x, 163, second, 60, ORANGE)
     a.rect(0, 176, W, 177, DIM)
-    segments(a, 0, W, 177, H, [m[0] for m in MENU], page, 21)
+    segments(a, 0, W, 177, H, [m[0] for m in MENU], page, 20)
     return a.done()
 
 
@@ -161,15 +189,15 @@ def usb_choice(t, chosen):
 
 def usb_player(t):
     a = deck(t, "入力")
-    a.text(240, 93, "USB DAC", 32, GREEN, anchor="mm")
+    a.text(240, 105, "USB DAC", 28, GREEN, "m")
     return a.done()
 
 
 def usb_data():
     a = shell(False)
-    a.kanji(16, 44, 104, 128, "接続", CREAM)
-    a.text(238, 126, "USB DATA", 50, ORANGE)
-    a.text(238, 171, "CONNECTED", 50, GREEN)
+    a.kanji(16, 44, 84, 128, "接続", CREAM)
+    a.text(198, 105, "USB DATA", 60, ORANGE)
+    a.text(198, 171, "CONNECTED", 60, GREEN)
     return a.done()
 
 
@@ -209,17 +237,17 @@ def no_cover(base):
     a = Art(240, 141)
     a.im.paste(base.crop((0, 27, 240, 168)).resize((240 * X, 141 * X), Image.NEAREST))
     a.rect(74, 6, 174, 136, (44, 6, 8))
-    a.text(124, 78, "SOUND", 38, RED, anchor="ms")
-    a.text(124, 112, "ONLY", 38, RED, anchor="ms")
+    a.text(124, 68, "SOUND", 37, RED, "m")
+    a.text(124, 112, "ONLY", 37, RED, "m")
     return a.done()
 
 
 def updating():
     a = Art()
     a.kanji(16, 22, 92, 128, "更新中", CREAM)
-    a.text(306, 149, "UPDATING", 46, ORANGE)
+    a.text(306, 149, "UPDATING", 45, ORANGE)
     a.rect(0, 172, W, H, RED)
-    a.text(W / 2, 197, "DO NOT POWER OFF", 38, BG, anchor="mm")
+    a.text(W / 2, 214, "DO NOT POWER OFF", 34, BG, "m")
     return a.done()
 
 
@@ -235,7 +263,7 @@ def set_time(box):
     frame(a, 28, 1, 452, 166)
     for row, names in enumerate((("YY", "MM", "DD"), ("HH", "MM", "SS"))):
         for col, name in enumerate(names):
-            a.text(185 + 58 * col, 66 + 83 * row, name, 14, ORANGE, anchor="ms")
+            a.text(185 + 58 * col, 73 + 83 * row, name, 16, ORANGE, "m")
     im = a.done()
     for y in (12, 95):
         for x in (165, 223, 281):
