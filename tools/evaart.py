@@ -110,6 +110,44 @@ MENU = [("FILES", "FILE", "BROWSER", "記録"), ("LIBRARY", "MUSIC", "LIBRARY", 
         ("SOUND", "MUSIC", "SETTINGS", "調整"), ("SYSTEM", "SYSTEM", "SETTINGS", "設定")]
 
 
+LIT, UNLIT = (255, 40, 28), (44, 10, 10)
+SEGMENTS = {"0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg", "5": "acdfg",
+            "6": "acdefg", "7": "abc", "8": "abcdefg", "9": "abcdfg", "-": "g"}
+
+
+def countdown(c, w, h, bg=BG):
+    """One character of the countdown clock: leaning segments with the unlit ones showing."""
+    k = 8                                  # drawn 8x larger, then reduced
+    im = Image.new("RGB", (w * k, h * k), bg)
+    d = ImageDraw.Draw(im)
+    lean = h * .09
+    top, bottom, thick = 0, h, max(1.8, w * .2)
+
+    def poly(pts, fill):
+        d.polygon([((x + lean * (bottom - y) / (bottom - top)) * k, y * k) for x, y in pts], fill)
+
+    if c == ":":
+        for y in (h * .32, h * .68):
+            poly([(w * .5 - 1.6, y - 1), (w * .5 + .4, y - 1), (w * .5 + .4, y + 1), (w * .5 - 1.6, y + 1)], LIT)
+    elif c == "/":
+        d.line([((w - .8) * k, top * k), (.8 * k, bottom * k)], LIT, round(1.2 * k))
+    else:
+        x0, x1, mid, t, g = .3, w - .5 - lean, h / 2, thick, .22
+        shapes = {
+            "a": [(x0 + g, top), (x1 - g, top), (x1 - t, top + t), (x0 + t, top + t)],
+            "d": [(x0 + t, bottom - t), (x1 - t, bottom - t), (x1 - g, bottom), (x0 + g, bottom)],
+            "g": [(x0 + t * .7, mid), (x0 + t * 1.2, mid - t / 2), (x1 - t * 1.2, mid - t / 2), (x1 - t * .7, mid),
+                  (x1 - t * 1.2, mid + t / 2), (x0 + t * 1.2, mid + t / 2)]}
+        for name, x, inner in (("f", x0, x0 + t), ("b", x1, x1 - t)):
+            shapes[name] = [(x, top + g), (inner, top + t + g), (inner, mid - t / 2 - g), (x, mid - g)]
+        for name, x, inner in (("e", x0, x0 + t), ("c", x1, x1 - t)):
+            shapes[name] = [(x, mid + g), (inner, mid + t / 2 + g), (inner, bottom - t - g), (x, bottom - g)]
+        for name in sorted(shapes, key=lambda n: n in SEGMENTS[c]):
+            if c != "-" or name == "g":
+                poly(shapes[name], LIT if name in SEGMENTS[c] else UNLIT)
+    return im.resize((w, h), Image.BOX)
+
+
 def shell(footer=True):
     """Two rules. The status bar and the footer stay flat because FiiO's code draws into them."""
     a = Art()

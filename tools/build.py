@@ -31,7 +31,9 @@ SCRAPS = {"BMUSIC_BOTTOM": ("cassette", 30, 37), "BMUSIC_BOTTOMA": ("cover", 245
 FLAT = {"BMUSIC_SLIDERBK": art.BG, "BAKEY32": art.BG, "BAKEY32A": art.BG, "BPLAY_TIME0": art.BG,
         "BPLAY_TIME1": art.BG, "BFM_FREGUAGE": art.ORANGE, "BFM_FREGUAGE_BK": art.FAINT,
         "BPLAY_SCROLL": art.ORANGE, "BPLAY_SCROLLBLANK": art.FAINT, "BSM_COM_VOLUME_006": art.ORANGE,
-        "BSM_COM_VOLUME_007": art.DIM, "BTIME_BACK_BOXE": art.RED, "BTIME_BACK_BOXF": (40, 20, 12)}
+        "BSM_COM_VOLUME_007": art.DIM, "BTIME_BACK_BOXE": art.ORANGE, "BTIME_BACK_BOXF": (40, 20, 12)}
+# Number pictures: what the entries after 0-9 show
+COUNTERS = {"BFILE_NUMBER_UP": "/:", "BTIME_NUM1_": "-:", "BTIME_NUM3_": "/", "BTIME_NUM_": "-:", "BVOLNUM_": ""}
 NAMES = 0x770D66                  # "Galaxy Green" in the first language; ours is one entry earlier
 LANGUAGE_TABLE, LANGUAGES, NAME_STRIDE, NAME_BYTES = 0x75A812, 21, 258, 200
 TITLE = "EVANGELION"
@@ -182,7 +184,13 @@ class Theme:
         if n.startswith("BSM_COM_VOLUME_00") and n[-1] in "012345":
             step = int(n[-1])
             return self.volume(n, max(step - 1, 0) / 5, 27 if step else 0, size)
-        digits = ("BTIME_NUM", "BP_GREENC", "BVOLNUM", "BFILE_NUMBER", "BMUSIC_EQ", "BSETMENU", "BKEY4",
+        for prefix, extra in COUNTERS.items():
+            if n.startswith(prefix) and n[len(prefix):].isdigit():
+                ground = FLAT["BTIME_BACK_BOXF"] if prefix == "BTIME_NUM1_" else art.BG
+                return art.countdown(("0123456789" + extra)[int(n[len(prefix):])], *size, ground)
+        if n.startswith("BP_GREENC"):
+            return art.countdown(n[9], *size)
+        digits = ("BVOLNUM", "BMUSIC_EQ", "BSETMENU", "BKEY4",
                   "BSM_COM", "BKEYCHANGE")
         ink = art.ORANGE if n.startswith(digits) else art.CREAM
         if "BATT" in n or "SORTBAK" in n:          # white outline round a dark middle
