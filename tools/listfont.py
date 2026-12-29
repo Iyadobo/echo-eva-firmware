@@ -13,7 +13,7 @@ GLYPHS = Path(__file__).resolve().parents[1] / "assets" / "fonts" / "list-font.t
 # start in the file, bytes per character, rows
 SMALL = (0x17CCBC, 32, 12)
 LARGE = (0x37E8C2, 33, 16)
-TOP = 3                       # row of the large font where a capital starts
+TOP = 2                       # row of the large font where a capital starts
 MARKS = {"\u0300": ("##.", ".##"), "\u0301": (".##", "##."), "\u0302": (".##.", "#..#"), "\u0303": (".#.#", "#.#."),
          "\u0308": ("##.##", "##.##"), "\u030a": (".##.", ".##."), "\u030c": ("#..#", ".##."),
          "\u0306": ("#..#", ".##."), "\u0304": ("####",), "\u0307": ("##", "##"), "\u030b": (".#.#", "#.#.")}
@@ -21,7 +21,7 @@ BELOW = {"\u0327": (".##", "..#", "##."), "\u0328": ("##.", ".##"), "\u0326": ("
 
 
 def load():
-    """Character -> 13 rows of text art, all equally wide."""
+    """Character -> 14 rows of text art, all equally wide."""
     glyphs = {}
     for line in GLYPHS.read_text(encoding="utf-8").splitlines()[2:]:
         char, first, *rows = line.split()
@@ -30,9 +30,9 @@ def load():
             row, _, times = row.partition("*")
             art += [row] * int(times or 1)
         blank = "." * len(art[0])
-        if any(len(row) != len(blank) for row in art) or int(first) + len(art) > 13:
+        if any(len(row) != len(blank) for row in art) or int(first) + len(art) > 14:
             raise ValueError(f"bad drawing for {char}")
-        glyphs[char] = [blank] * int(first) + art + [blank] * (13 - int(first) - len(art))
+        glyphs[char] = [blank] * int(first) + art + [blank] * (14 - int(first) - len(art))
     return glyphs
 
 
@@ -43,6 +43,10 @@ def place(char, glyphs):
     if base not in glyphs or any(m not in MARKS and m not in BELOW for m in marks):
         return None
     art = glyphs["ı" if marks and base == "i" else base]
+    if any(m in MARKS for m in marks) and "#" in art[0]:
+        # a capital under an accent gives up the row most like the one above it
+        twin = min(range(2, 10), key=lambda k: (sum(a != b for a, b in zip(art[k], art[k - 1])), abs(k - 5)))
+        art = ["." * len(art[0])] + art[:twin] + art[twin + 1:]
     inked = [k for k, row in enumerate(art) if "#" in row]
     shapes = [(m, MARKS.get(m) or BELOW[m]) for m in marks]
     width = max(len(art[0]), *(len(shape[0]) for _, shape in shapes), 0)

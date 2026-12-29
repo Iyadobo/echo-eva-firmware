@@ -38,6 +38,7 @@ COUNTERS = {"BFILE_NUMBER_UP": "/:", "BTIME_NUM1_": "-:", "BTIME_NUM3_": "/", "B
 NAMES = 0x770D66                  # "Galaxy Green" in the first language; ours is one entry earlier
 LANGUAGE_TABLE, LANGUAGES, NAME_STRIDE, NAME_BYTES = 0x75A812, 21, 258, 200
 TITLE = "EVANGELION"
+DISC = (15, 12, 11)              # centre and radius of the round menu icons
 
 
 def split(image):
@@ -48,6 +49,21 @@ def split(image):
 
 def mix(a, b, t):
     return np.asarray(a, float) + (np.asarray(b, float) - np.asarray(a, float)) * np.clip(t, 0, 1)[..., None]
+
+
+def disc(image):
+    """The round menu icons: FiiO's symbol on a clean new disc, without the noise of the original."""
+    _, light, _ = split(image)
+    edge = np.median(np.concatenate([light[0], light[-1]]))
+    chosen = edge > 62
+    low, high = (180, 240) if chosen else (120, 225)
+    symbol = np.clip((light - low) / (high - low), 0, 1)
+    k = 8
+    y, x = np.mgrid[0:25 * k, 0:29 * k] / k + .5 / k
+    inside = (np.hypot(x - DISC[0], y - DISC[1]) < DISC[2]).reshape(25, k, 29, k).mean((1, 3))
+    under, fill, ink = (art.SEL, art.ORANGE, (16, 4, 4)) if chosen else (art.BG, (84, 40, 10), art.ORANGE)
+    out = mix(np.broadcast_to(np.array(under, float), (25, 29, 3)), fill, inside)
+    return Image.fromarray(mix(out, ink, symbol * (inside > 0)).round().astype(np.uint8))
 
 
 def tone(image, ink=art.CREAM, ground=None, grooves=False, boost=1.0, red_ink=art.RED):
@@ -65,16 +81,10 @@ def tone(image, ink=art.CREAM, ground=None, grooves=False, boost=1.0, red_ink=ar
         base = np.array(art.SEL)
     else:
         base = np.array(art.BG)
-    if image.size == (29, 25):
-        if 62 < ground <= 100:
-            levels, colors = (ground, 152, 255), (base, art.ORANGE, (16, 4, 4))
-        else:
-            levels, colors = (ground, 74, 255), (base, (84, 40, 10), art.ORANGE)
-        out = np.stack([np.interp(light, levels, [c[k] for c in colors]) for k in range(3)], -1)
-    else:
-        out = mix(base, ink, np.clip((light - ground) / (255 - ground), 0, 1) ** boost)
-        if grooves:   # slider tracks, darker than their surroundings
-            out = np.where((light < ground - 10)[..., None], art.FAINT, out)
+    span = np.clip((light - ground - 14) / (238 - ground - 14), 0, 1)      # 14: compression noise
+    out = mix(base, ink, span ** boost)
+    if grooves:   # slider tracks, darker than their surroundings
+        out = np.where((light < ground - 10)[..., None], art.FAINT, out)
     strong = sat > 60
     red = strong & (a[..., 0] > 1.6 * a[..., 1]) & (a[..., 0] > 1.6 * a[..., 2])
     green = strong & (a[..., 1] > 1.3 * a[..., 0]) & (a[..., 1] > 1.3 * a[..., 2])
@@ -191,11 +201,15 @@ class Theme:
                 return art.countdown(("0123456789" + extra)[int(n[len(prefix):])], *size, ground)
         if n.startswith("BP_GREENC"):
             return art.countdown(n[9], *size)
+        if size == (29, 25):
+            return disc(self.stock[n])
         digits = ("BVOLNUM", "BMUSIC_EQ", "BSETMENU", "BKEY4",
                   "BSM_COM", "BKEYCHANGE")
         ink = art.ORANGE if n.startswith(digits) else art.CREAM
         if "BATT" in n or "SORTBAK" in n:          # white outline round a dark middle
             return tone(self.stock[n], ink, ground=41.0)
+        if 733 <= r.index <= 739:                  # the coloured SQ, HR and DSD badges
+            return tone(self.stock[n], ink, ground=24.0)
         if n == "BLOWPOWER":
             return tone(self.stock[n], ink, red_ink=(48, 4, 4))
         if n.startswith("BSETMENU"):

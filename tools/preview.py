@@ -15,6 +15,7 @@ from echofw import Firmware
 from listfont import LARGE, SMALL, write
 
 WHITE = (240, 240, 240)
+ZOOM = 4
 
 
 class Player:
@@ -108,13 +109,15 @@ def main():
     player, out = Player(sys.argv[1]), Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
     shots = list(player.screens())
-    big = [(n, im.resize((960, 444), Image.NEAREST)) for n, im in shots]
-    sheet = Image.new("RGB", (2 * 960 + 60, (len(big) + 1) // 2 * 464 + 20), (44, 44, 52))
-    for k, (name, im) in enumerate(big):
+    big = [(n, im.resize((480 * ZOOM, 222 * ZOOM), Image.NEAREST)) for n, im in shots]
+    for name, im in big:
         im.save(out / f"{name}.png", optimize=True)
-        sheet.paste(im, (20 + k % 2 * 980, 20 + k // 2 * 464))
-    sheet.save(out / "all-screens.png", optimize=True)
-    frames = [player.cassette(k).resize((960, 444), Image.NEAREST) for k in range(15)]
+    for first in range(0, len(big), 4):
+        sheet = Image.new("RGB", (960 * ZOOM + 120, 444 * ZOOM + 120), (44, 44, 52))
+        for k, (_, im) in enumerate(big[first:first + 4]):
+            sheet.paste(im, (40 + k % 2 * (480 * ZOOM + 40), 40 + k // 2 * (222 * ZOOM + 40)))
+        sheet.save(out / f"sheet-{first // 4 + 1}.png", optimize=True)
+    frames = [player.cassette(k).resize((1440, 666), Image.NEAREST) for k in range(15)]
     frames[0].save(out / "playing.gif", save_all=True, append_images=frames[1:], duration=90, loop=0)
 
 

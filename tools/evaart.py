@@ -5,7 +5,7 @@ from pathlib import Path
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 FONTS = Path(__file__).resolve().parents[1] / "assets" / "fonts"
-W, H, X = 480, 222, 4
+W, H, X = 480, 222, 8
 BG = (8, 4, 8)
 ORANGE, RED, GREEN = (240, 135, 36), (227, 28, 24), (94, 227, 155)
 CREAM = (244, 232, 220)
@@ -21,7 +21,7 @@ def font(size, name="texgyreheroscn-bold.otf"):
 
 
 class Art:
-    """A canvas in screen pixels, drawn at 4x and reduced once."""
+    """A canvas in screen pixels, drawn at 8x and reduced once."""
 
     def __init__(self, w=W, h=H, bg=BG):
         self.w, self.h = w, h
@@ -54,30 +54,47 @@ class Art:
         heavier than the crossbars. cap is the height of a capital, y the baseline.
         """
         f = font(cap / .72)
-        gap = cap * X * .03
-        parts, pen = [], 0.0
+        whole = lambda v: max(1, round(v / X)) * X            # snap to screen pixels, so edges stay sharp
+        base = round(cap * X * 1.5)
+
+        def ink(c):
+            """The letter without its side margins, and where its top is above the baseline."""
+            sheet = Image.new("L", (round(cap * X * 2), base * 2))
+            ImageDraw.Draw(sheet).text((cap * X / 4, base), c, 255, f, "ls")
+            box = sheet.getbbox()
+            return sheet.crop(box), box[1] - base
+
+        upright = ink("I")[0].width
+        gap = whole(cap * X * .1)
+        parts, pen = [], 0
         for k, c in enumerate(s):
-            box = f.getbbox(c, anchor="ls")
-            kern = f.getlength(s[k:k + 2]) - f.getlength(s[k + 1:k + 2]) if k + 1 < len(s) else f.getlength(c)
+            if c == " ":
+                pen += whole(cap * X * .2)
+                continue
+            mask, top = ink(c)
             # M and W have the least room inside, so they get more width and less weight
             tight = c in "MW"
-            bold, squeeze = round(cap * X * (.02 if tight else .065)), SQUEEZE * (1.12 if tight else 1)
-            if c != " ":
-                mask = Image.new("L", (box[2] - box[0], box[3] - box[1]))
-                ImageDraw.Draw(mask).text((-box[0], -box[1]), c, 255, f, "ls")
-                mask = mask.resize((max(1, round(mask.width * squeeze)), mask.height), Image.LANCZOS)
-                wide = Image.new("L", (mask.width + bold, mask.height))
-                for dx in range(bold + 1):
-                    layer = Image.new("L", wide.size)
-                    layer.paste(mask, (dx, 0))
-                    wide = ImageChops.lighter(wide, layer)
-                parts.append((pen + box[0] * squeeze, box[1], wide))
-            pen += kern * squeeze + bold + gap
-        left = parts[0][0]
-        width = parts[-1][0] + parts[-1][2].width - left
-        start = x * X - left - {"l": 0, "m": width / 2, "r": width}[align]
+            squeeze = SQUEEZE * (1.12 if tight else 1)
+            stem = whole(upright * SQUEEZE + cap * X * .065)
+            bold = max(0, round(stem - upright * squeeze)) if not tight else round(cap * X * .02)
+            width = whole(mask.width * squeeze + bold)
+            flat = c in "EFHIKLMNTVWXYZA"
+            top = -round(cap * X) if flat else top
+            mask = mask.resize((max(1, width - bold), round(cap * X) if flat else mask.height), Image.LANCZOS)
+            wide = Image.new("L", (width, mask.height))
+            for dx in range(bold + 1):
+                layer = Image.new("L", wide.size)
+                layer.paste(mask, (dx, 0))
+                wide = ImageChops.lighter(wide, layer)
+            if parts and s[k - 1] != " ":
+                kern = f.getlength(s[k - 1:k + 1]) - f.getlength(s[k - 1]) - f.getlength(c)
+                pen += round(kern * SQUEEZE / X) * X
+            parts.append((pen, top, wide))
+            pen += width + gap
+        width = pen - gap
+        start = round(x - {"l": 0, "m": width / X / 2, "r": width / X}[align]) * X
         for px, top, mask in parts:
-            self.im.paste(fill, (round(start + px), round(y * X) + top), mask)
+            self.im.paste(fill, (start + px, round(y) * X + top), mask)
 
     def kanji(self, x, y, w, h, s, fill):
         """Heavy Mincho squeezed into tall boxes, one w x h box per character."""
@@ -86,8 +103,8 @@ class Art:
             box = f.getbbox(c, anchor="lt")
             mask = Image.new("L", (box[2] - box[0], box[3] - box[1]))
             ImageDraw.Draw(mask).text((-box[0], -box[1]), c, 255, f, "lt")
-            mask = mask.resize((round(w * .94 * X), round(h * X)), Image.LANCZOS)
-            self.im.paste(fill, (round((x + w * .03) * X), round(y * X)), mask)
+            mask = mask.resize((round(w * .94) * X, round(h) * X), Image.LANCZOS)
+            self.im.paste(fill, (round(x + w * .03) * X, round(y) * X), mask)
             x += w
 
     def hexagon(self, x, y, r, fill=None, line=None, width=1, turn=0):
@@ -116,36 +133,37 @@ SEGMENTS = {"0": "abcdef", "1": "bc", "2": "abdeg", "3": "abcdg", "4": "bcfg", "
 
 
 def countdown(c, w, h, bg=BG):
-    """One character of the countdown clock: leaning segments with the unlit ones showing."""
-    k = 8                                  # drawn 8x larger, then reduced
-    im = Image.new("RGB", (w * k, h * k), bg)
-    d = ImageDraw.Draw(im)
-    lean = h * .09
-    top, bottom, thick = 0, h, max(1.8, w * .2)
+    """One character of the countdown clock: leaning segments with the unlit ones showing.
 
-    def poly(pts, fill):
-        d.polygon([((x + lean * (bottom - y) / (bottom - top)) * k, y * k) for x, y in pts], fill)
-
-    if c == ":":
-        for y in (h * .32, h * .68):
-            poly([(w * .5 - 1.6, y - 1), (w * .5 + .4, y - 1), (w * .5 + .4, y + 1), (w * .5 - 1.6, y + 1)], LIT)
-    elif c == "/":
-        d.line([((w - .8) * k, top * k), (.8 * k, bottom * k)], LIT, round(1.2 * k))
-    else:
-        x0, x1, mid, t, g = .3, w - .5 - lean, h / 2, thick, .22
-        shapes = {
-            "a": [(x0 + g, top), (x1 - g, top), (x1 - t, top + t), (x0 + t, top + t)],
-            "d": [(x0 + t, bottom - t), (x1 - t, bottom - t), (x1 - g, bottom), (x0 + g, bottom)],
-            "g": [(x0 + t * .7, mid), (x0 + t * 1.2, mid - t / 2), (x1 - t * 1.2, mid - t / 2), (x1 - t * .7, mid),
-                  (x1 - t * 1.2, mid + t / 2), (x0 + t * 1.2, mid + t / 2)]}
-        for name, x, inner in (("f", x0, x0 + t), ("b", x1, x1 - t)):
-            shapes[name] = [(x, top + g), (inner, top + t + g), (inner, mid - t / 2 - g), (x, mid - g)]
-        for name, x, inner in (("e", x0, x0 + t), ("c", x1, x1 - t)):
-            shapes[name] = [(x, mid + g), (inner, mid + t / 2 + g), (inner, bottom - t - g), (x, bottom - g)]
-        for name in sorted(shapes, key=lambda n: n in SEGMENTS[c]):
-            if c != "-" or name == "g":
-                poly(shapes[name], LIT if name in SEGMENTS[c] else UNLIT)
-    return im.resize((w, h), Image.BOX)
+    Drawn straight onto the screen's pixels. The lean is made of whole-pixel steps.
+    """
+    im = Image.new("RGB", (w, h), bg)
+    put = im.putpixel
+    if c in ":/":
+        for y in range(h):
+            if c == "/":
+                put((round((w - 1) * (1 - y / (h - 1))), y), LIT)
+            elif y in (h // 3 - 1, h // 3, h - h // 3 - 1, h - h // 3):
+                for x in (0, 1):
+                    put((x + (w - 2) // 2 + (y < h // 2), y), LIT)
+        return im
+    t, lean, bar = 2, 2 if h > 17 else 1, 2 if h > 17 else 1     # stroke, lean, middle bar
+    x1, mid = w - 1 - lean, (h - bar) // 2       # leave a free column on the right before the next digit
+    cells = {}
+    for k in range(t):
+        for x in range(1, x1 - 1):
+            cells[x, k], cells[x, h - 1 - k] = "a", "d"
+        for y in range(t if k else 1, mid):
+            cells[k, y], cells[x1 - 1 - k, y] = "f", "b"
+        for y in range(mid + bar, h - t if k else h - 1):
+            cells[k, y], cells[x1 - 1 - k, y] = "e", "c"
+    for y in range(mid, mid + bar):
+        for x in range(t, x1 - t):
+            cells[x, y] = "g"
+    for (x, y), name in cells.items():
+        if c != "-" or name == "g":
+            put((x + round(lean * (1 - y / (h - 1))), y), LIT if name in SEGMENTS[c] else UNLIT)
+    return im
 
 
 def shell(footer=True):
@@ -165,7 +183,7 @@ def segments(a, x0, x1, y0, y1, names, chosen, cap):
         a.rect(x, y0, x + step, y1, ORANGE if on else BG)
         if k and k not in (chosen, chosen + 1):
             a.rect(x, y0, x + 1, y1, DIM)
-        a.text(x + step / 2, (y0 + y1 + cap) / 2, name, cap, BG if on else ORANGE, "m")
+        a.text(x + step / 2, (y0 + y1 + cap) // 2, name, cap, BG if on else ORANGE, "m")
 
 
 def home(page):
@@ -301,7 +319,7 @@ def browser():
     for x0, x1 in ((29, 191), (193, 452)):
         for y in (56.5, 85.5, 114.5, 143.5):
             a.line([(x0, y), (x1, y)], FAINT, 1)
-        frame(a, x0, 27.5, x1, 173)
+        frame(a, x0, 27, x1, 173)
     return a.done()
 
 
