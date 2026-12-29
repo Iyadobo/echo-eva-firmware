@@ -11,6 +11,7 @@ import numpy as np
 from PIL import Image
 
 import evaart as art
+import listfont
 from echofw import Firmware
 
 STOCK_SHA256 = "331434d6c14d8046b81d06581097cf25f6e56419e6ee4bd9ac1a2837d323ec60"
@@ -239,7 +240,7 @@ def rename(data):
 
 
 def check_only(stock, new, allowed):
-    """Prove that nothing but pictures, the theme's name and the checksum changed."""
+    """Prove that nothing but pictures, list letters, the theme's name and the checksum changed."""
     if len(stock) != len(new):
         raise SystemExit("size changed")
     differs = np.frombuffer(stock, np.uint8) != np.frombuffer(new, np.uint8)
@@ -253,7 +254,7 @@ def build(stock):
     if hashlib.sha256(stock).hexdigest() != STOCK_SHA256:
         raise SystemExit("this is not FiiO's ECHOV310.IMG (V3.1.0)")
     fw = Firmware(stock)
-    allowed = Theme(fw).apply() + rename(fw.data) + [(len(stock) - 4, len(stock))]
+    allowed = Theme(fw).apply() + listfont.apply(fw.data) + rename(fw.data) + [(len(stock) - 4, len(stock))]
     new = fw.finish()
     check_only(stock, new, allowed)
     return new

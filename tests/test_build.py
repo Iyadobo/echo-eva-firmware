@@ -9,6 +9,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import build
+import listfont
 from echofw import Firmware, rk_crc32
 
 STOCK = os.environ.get("ECHO_STOCK")
@@ -31,12 +32,32 @@ class Build(unittest.TestCase):
     def test_new_checksum_is_valid(self):
         self.assertEqual(rk_crc32(self.new[:-4]), struct.unpack("<I", self.new[-4:])[0])
 
-    def test_code_fonts_and_tables_are_untouched(self):
-        self.assertEqual(self.stock[:build.LANGUAGE_TABLE], self.new[:build.LANGUAGE_TABLE])
+    def test_code_and_tables_are_untouched(self):
+        start, stride, _ = listfont.LARGE
+        self.assertEqual(self.stock[:start], self.new[:start])         # program code and the small font
+        self.assertEqual(self.stock[start + 65536 * stride:build.LANGUAGE_TABLE],
+                         self.new[start + 65536 * stride:build.LANGUAGE_TABLE])
         first = self.a.base + 32 + 16 * self.a.count
         self.assertEqual(self.stock[self.a.base:first], self.new[self.a.base:first])
         last = self.a.base + max(r.offset + r.size for r in self.a.resources)
         self.assertEqual(self.stock[last:-4], self.new[last:-4])
+
+    def test_only_latin_letters_were_redrawn(self):
+        start, stride, height = listfont.LARGE
+        ours = {ord(c) for c in listfont.characters()}
+        for code in range(65536):
+            at = start + code * stride
+            old, new = self.stock[at:at + stride], self.new[at:at + stride]
+            if old != new:
+                self.assertIn(code, ours)
+                step = new[2 * height] & 0x7F
+                self.assertEqual(new[2 * height] & 0x80, 0x80)
+                self.assertTrue(2 <= step <= 16)
+                for k in range(height):                                # no ink beyond the letter's width
+                    self.assertEqual(int.from_bytes(new[2 * k:2 * k + 2], "big") & (0xFFFF >> step - 1), 0)
+        for char in "AZaz09éÜñ":
+            at = start + ord(char) * stride
+            self.assertNotEqual(self.stock[at:at + stride], self.new[at:at + stride], char)
 
     def test_what_fiio_updater_checks(self):
         end = struct.unpack_from("<I", self.new, 0x1F4)[0]

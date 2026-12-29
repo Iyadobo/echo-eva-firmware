@@ -2,17 +2,17 @@
 
     python tools/preview.py out/ECHOV311.IMG previews
 
-Pictures, icons and digits come out of the firmware file. Song and menu text is
-drawn by FiiO's code on the player, so here it is typed in with a stand-in font.
+Pictures, icons, digits and letters all come out of the firmware file. FiiO's code
+places the text on the player, so here the positions and the sample words are made up.
 """
 import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image
 
 from echofw import Firmware
-from evaart import FONTS
+from listfont import LARGE, SMALL, write
 
 WHITE = (240, 240, 240)
 
@@ -31,10 +31,8 @@ class Player:
         raw = np.frombuffer(self.fw.raw(self.res[name]), ">u2").reshape(part.height, part.width)
         im.paste(part, (x, y), Image.fromarray(((raw != 0xF800) * 255).astype(np.uint8)))
 
-    def text(self, im, x, y, s, size=15, fill=WHITE):
-        d = ImageDraw.Draw(im)
-        d.fontmode = "1"
-        d.text((x, y), s, fill, ImageFont.truetype(str(FONTS / "texgyreheroscn-bold.otf"), size), "lt")
+    def text(self, im, x, y, s, font=LARGE):
+        write(self.fw.data, im, x, y, s, WHITE, font)
 
     def digits(self, im, x, y, s):
         for c in s:
@@ -62,7 +60,7 @@ class Player:
         yield "playing-meters", im
         im = self.get("BMUSIC_BACKGROUND1")
         self.put(im, "BMUSIC_BACKGROUND2", 0, 27)
-        self.playing(im, 250, 36, ((282, 71), (282, 99), (282, 128)))
+        self.playing(im, 250, 36, ((290, 70), (290, 98), (290, 127)), LARGE)
         yield "playing-cover", im
         im = self.get("BBROWSER_BACKGROUND1")
         self.status(im)
@@ -71,10 +69,10 @@ class Player:
         for k, (icon, label) in enumerate((("BNOWPLAY", "Now playing"), ("BALLMUSIC_BLUE", "All songs"),
                                            ("BSINGER", "Artists"), ("BABLUM", "Albums"), ("BGENRE", "Genres"))):
             self.put(im, icon, 37, 30 + 29 * k)
-            self.text(im, 74, 36 + 29 * k, label)
+            self.text(im, 74, 34 + 29 * k, label)
         for k, label in enumerate(("Track one", "Track two", "Track three", "Track four", "Track five")):
             self.put(im, "BBROWSER_FILETYPE_MUSIC" + ("_BLUE" if k == 0 else ""), 202, 32 + 29 * k)
-            self.text(im, 232, 36 + 29 * k, label)
+            self.text(im, 232, 34 + 29 * k, label)
         yield "library", im
         im = self.get("BSM_COM_VOLUME_000")
         im.paste(self.get("BSM_COM_VOLUME_001"), (0, 27))
@@ -87,11 +85,11 @@ class Player:
         yield "updating", self.get("UPDATAEN")
         yield "power-off", self.get("POWEROFF0_(0.0)")
 
-    def playing(self, im, x, y, spots):
+    def playing(self, im, x, y, spots, font=SMALL):
         self.status(im)
         self.text(im, x, y, "Song title")
         for (px, py), label in zip(spots, ("Artist", "Album", "Genre")):
-            self.text(im, px, py, label)
+            self.text(im, px, py, label, font)
         self.digits(im, 90, 190, "01:24")
         self.digits(im, 350, 190, "04:05")
         bar, rest = self.get("BFM_FREGUAGE"), self.get("BFM_FREGUAGE_BK")
