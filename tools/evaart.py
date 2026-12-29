@@ -90,6 +90,17 @@ class Art:
             self.im.paste(fill, (round((x + w * .03) * X), round(y * X)), mask)
             x += w
 
+    def hexagon(self, x, y, r, fill=None, line=None, width=1, turn=0):
+        self.poly([(x + r * math.cos(math.radians(turn + 60 * k)), y + r * math.sin(math.radians(turn + 60 * k)))
+                   for k in range(6)], fill, line, width)
+
+    def hazard(self, x0, y0, x1, y1, step=7):
+        h = y1 - y0
+        tile = Art(x1 - x0, h)
+        for x in range(-h - step * 2, x1 - x0 + step, step * 2):
+            tile.poly([(x, h), (x + step, h), (x + step + h, 0), (x + h, 0)], ORANGE)
+        self.im.paste(tile.im, (x0 * X, y0 * X))
+
     def done(self):
         return self.im.resize((self.w, self.h), Image.BOX)
 
@@ -168,9 +179,51 @@ def deck(t, jp):
     return a
 
 
+def hex_reel(a, x, y, t, r=35):
+    """The Now Playing reel. Like reel(), it repeats after a sixth of a turn."""
+    turn = t * 60
+    a.disc(x, y, r + 1, line=FAINT, width=1)
+    for k in range(6):
+        a.arc(x, y, r - 1, turn + k * 60 + 6, turn + k * 60 + 48, ORANGE, 3)
+    a.hexagon(x, y, r - 8, line=RED, width=2, turn=turn)
+    for k in range(6):
+        c, s = math.cos(math.radians(turn + 60 * k)), math.sin(math.radians(turn + 60 * k))
+        a.line([(x + 13 * c, y + 13 * s), (x + (r - 9) * c, y + (r - 9) * s)], DIM, 1.4)
+    a.hexagon(x, y, 11, RED, turn=turn)
+    a.hexagon(x, y, 5, BG, turn=turn)
+
+
+def scope(a, t, x0=192, x1=288, y=91):
+    """Two waves travelling through the tape window."""
+    a.rect(x0, y - 23, x1, y + 23, BG, DIM, 1)
+    for x in range(x0 + 12, x1, 12):
+        a.line([(x, y - 22), (x, y + 22)], FAINT, .7)
+    a.line([(x0, y), (x1, y)], FAINT, .7)
+    for color, phase, amp in ((GREEN, .5, 11), (ORANGE, 0, 16)):
+        points = []
+        for k in range(2 * (x1 - x0) - 3):
+            x = x0 + 1 + k / 2
+            u = (x - x0) / (x1 - x0)
+            points.append((x, y + amp * math.sin(u * math.tau * 2 - (t + phase) * math.tau) * math.sin(u * math.pi)))
+        a.line(points, color, 1.5)
+
+
 def cassette(t):
-    a = deck(t, "再生")
-    tape(a, t)
+    """Now Playing."""
+    a = shell()
+    a.hexagon(14, 13, 6, line=RED, width=1.6)
+    a.poly([(461, 7), (473, 7), (467, 18)], line=ORANGE, width=1.5)
+    a.hazard(8, 188, 66, 212)
+    a.hazard(414, 188, 472, 212)
+    a.rect(8, 216, 472, 217, FAINT)
+    hex_reel(a, 147, 91, t)
+    hex_reel(a, 333, 91, t)
+    scope(a, t)
+    for x, word, jp in ((18, "SOUND", "音響"), (392, "PLAYBACK", "再生")):
+        a.text(x, 87, word, 15, ORANGE)
+        a.d.text((x * X, 109 * X), jp, RED, font(19, "NotoSerifJP-Black-subset.otf"), "ls")
+        for k in range(5):
+            a.rect(x + k * 9, 114, x + 7 + k * 9, 116, DIM)
     return a.done()
 
 
