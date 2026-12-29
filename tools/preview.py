@@ -83,6 +83,8 @@ class Player:
         yield "volume", im
         yield "usb-choice", self.get("BUSB_DAC")
         yield "usb-dac", self.get("BUSB_PLAYER")
+        yield "usb-data", self.get("BUSB_BACKGROUND")
+        yield "updating", self.get("UPDATAEN")
         yield "power-off", self.get("POWEROFF0_(0.0)")
 
     def playing(self, im, x, y, spots):

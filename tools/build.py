@@ -131,16 +131,16 @@ class Theme:
         screen, stock = art.volume(t), self.stock[name]
         part = screen.crop((0, top, size[0], top + size[1]))
         stamp(part, stock, (75, 36 - top, 400, 56 - top), floor=60) if top else None
-        return stamp(part, stock, (190, 128 - top, 295, 152 - top))
+        return stamp(part, stock, (190, 128 - top, 295, 146 - top))
 
     def draw(self, r):
         """The new picture for one image, or None to leave FiiO's."""
         n, size = r.name, (r.width, r.height)
         if r.index < 98:
             if n.startswith("POWEROFF0"):
-                return art.message(("SEE YOU", "SYSTEM OFFLINE"), "終了")
+                return art.power_off()
             if n in ("UPDATAEN", "UPDATACH"):
-                return art.message(("UPDATING", "DO NOT POWER OFF"), "更新中")
+                return art.updating()
             if "POWERON" in n or n.startswith("CHARGELEVEL"):
                 return warm(self.stock[n])
             return None
