@@ -1,0 +1,6 @@
+*.IMG
+*.img
+*.zip
+out/
+__pycache__/
+.venv/
