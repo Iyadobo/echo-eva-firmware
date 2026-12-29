@@ -278,8 +278,6 @@ def meters():
         frame(a, x0, 49, x0 + 176, 141, RED)
         for k in range(1, 8):
             a.line([(x0 + k * 22, 51), (x0 + k * 22, 139)], (20, 12, 12), .7)
-    a.text(140, 137, "L", 14, DIM, anchor="ms")
-    a.text(354, 137, "R", 14, DIM, anchor="ms")
     return a.done()
 
 
